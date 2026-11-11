@@ -386,6 +386,8 @@ double holo_kernel_Q_over_H(struct background *pba, double rho_de, double rho_b,
   else if (pba->interaction_ieff_type == 2) { double denom = 2.0 - q_decel_2f; I_eff = (denom > 0.01) ? (3.0/denom) : 300.0; }
   else if (pba->interaction_ieff_type == 3) { double screen = 0.25 + 0.75*Omega_de_2f; I_eff = screen*screen; }
   else if (pba->interaction_ieff_type == 4) { double dt = 1.0 - q_decel_2f; if (dt < 0.) dt = 0.; I_eff = 0.5*dt; }
+  /* v2.2: capacity excess, the fraction of the sweep S = 4.5 Omega_de Omega_m above c^3/2G, so that Q/H = beta (S-1)_+ rho_2f */
+  else if (pba->interaction_ieff_type == 5) { double S_sweep = 4.5*Omega_de_2f*Omega_m_2f; I_eff = (S_sweep > 1.0) ? (1.0 - 1.0/S_sweep) : 0.0; }
   else { double dt = 1.0 - q_decel_2f; if (dt < 0.) dt = 0.; I_eff = 0.25*dt*dt; }
   return 4.5 * pba->interaction_beta * I_eff * Omega_de_2f * Omega_m_2f * rho_2f;
 }
@@ -2976,6 +2978,10 @@ int background_derivs(
         double dynamic_term = 1.0 - q_decel_2f;
         if (dynamic_term < 0.0) dynamic_term = 0.0;
         I_eff = 0.5 * dynamic_term;
+      } else if (pba->interaction_ieff_type == 5) {
+        /* v2.2: capacity excess, (1 - 1/S)_+ with S = 4.5 Omega_de Omega_m: Q/H = beta (S-1)_+ rho_2f */
+        double S_sweep = 4.5 * Omega_de_2f * Omega_m_2f;
+        I_eff = (S_sweep > 1.0) ? (1.0 - 1.0/S_sweep) : 0.0;
       } else {
         double dynamic_term = 1.0 - q_decel_2f;
         if (dynamic_term < 0.0) dynamic_term = 0.0;

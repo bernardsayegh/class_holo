@@ -9398,6 +9398,10 @@ if (pba->has_super_schw_correction == _TRUE_ &&
             double dynamic_term = 1.0 - q_decel_2f;
             if (dynamic_term < 0.0) dynamic_term = 0.0;
             I_eff = 0.5 * dynamic_term;
+          } else if (pba->interaction_ieff_type == 5) {
+            /* v2.2: capacity excess, (1 - 1/S)_+ with S = 4.5 Omega_de Omega_m (as in background.c) */
+            double S_sweep = 4.5 * Omega_de_2f * Omega_m_2f;
+            I_eff = (S_sweep > 1.0) ? (1.0 - 1.0/S_sweep) : 0.0;
           } else {
             double dynamic_term = 1.0 - q_decel_2f;
             if (dynamic_term < 0.0) dynamic_term = 0.0;

@@ -107,7 +107,8 @@ struct background
   double Omega0_fld;       /**< \f$ \Omega_{0 de} \f$: fluid */
   double Omega0_scf;       /**< \f$ \Omega_{0 scf} \f$: scalar field */
   double interaction_beta; /**< holographic coupling strength (0 = no interaction) */
-  int interaction_ieff_type;       /**< 0=thermodynamic, 1=Lagrangian^2, 2=Lagrangian unsquared */
+  int interaction_ieff_type;       /**< 0=thermodynamic squared, 1=Lagrangian^2, 2=Lagrangian unsquared, 3=screened, 4=thermodynamic unsquared,
+                                        5=capacity excess (1-1/S)_+ (v2.2): Q/H = beta (S-1)_+ rho_2f, beta = 1 the capacity postulate */
   double super_schw_amp;           /**< Amplitude for super-Schwarzschild correction (default: 1.0) */
   double super_schw_deltaS;        /**< Smoothness of activation g(S), e.g. 0.03 */
   double super_schw_gamma;         /**< Decay rate Gamma/H for rho_scr reservoir */

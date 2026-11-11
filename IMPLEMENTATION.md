@@ -221,7 +221,7 @@ Reads all new parameters from .ini/.yaml files with defaults.
 | Parameter | Default | Description |
 |-----------|---------|-------------|
 | `interaction_beta` | 0 | Coupling strength. Theory predicts 1/12 ≈ 0.0833. Set to 0 to disable interaction. |
-| `interaction_ieff_type` | 0 | I_eff formulation: 0=squared, 1=lag², 2=lag, 3=fourth power, **4=unsquared (preferred)** |
+| `interaction_ieff_type` | 0 | I_eff formulation: 0=squared, 1=lag², 2=lag, 3=fourth power, **4=unsquared (preferred)**; 5 = capacity excess (v2.2): I = (1 − 1/S)₊ with S = (9/2)Ω_Λ Ω_m, so Q = β (S − 1)₊ Hρ and there is no transfer outside 1/3 < Ω_Λ < 2/3. With `interaction_beta = 1` the vacuum energy inside the apparent horizon grows at exactly c⁵/2G while S > 1. |
 | `f_clust` | 0 | Clustering fraction [0,1]. Theory predicts 0 (homogeneous injection). Must be 0 when `interaction_mode_filter = 0`. |
 | `interaction_mode_filter` | 1 | 1 = legacy F(k) filter on the dilution term (v2.0 behaviour); **0 = no filter, conserving geodesic-vacuum closure (use for new runs)**. |
 | `interaction_hmcode_growth` | 1 | HMcode's growth table with the vacuum donor (v2.1.2): **1 = from the interacting model, with HMcode 2020's Dolag factor**; 2 = the same without that factor; 0 = uncoupled table of standard CLASS (v2.1 and earlier). |
