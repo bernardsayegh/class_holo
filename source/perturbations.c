@@ -9402,6 +9402,12 @@ if (pba->has_super_schw_correction == _TRUE_ &&
             /* v2.2: capacity excess, (1 - 1/S)_+ with S = 4.5 Omega_de Omega_m (as in background.c) */
             double S_sweep = 4.5 * Omega_de_2f * Omega_m_2f;
             I_eff = (S_sweep > 1.0) ? (1.0 - 1.0/S_sweep) : 0.0;
+          } else if (pba->interaction_ieff_type == 6) {
+            /* v2.2.1-var: the stronger bound (as in background.c) */
+            double S_sweep = 4.5*Omega_de_2f*Omega_m_2f; double ceil_q = 1.0 - q_decel_2f*q_decel_2f; I_eff = (S_sweep > ceil_q && S_sweep > 0.) ? (1.0 - ceil_q/S_sweep) : 0.0;
+          } else if (pba->interaction_ieff_type == 7) {
+            /* v2.2.1-var: rate in redshift bins (as in background.c) */
+            double S_sweep = 4.5*Omega_de_2f*Omega_m_2f; I_eff = (S_sweep > 1e-12) ? holo_bin_amp(pba, rho_b_pert)/S_sweep : 0.0;
           } else {
             double dynamic_term = 1.0 - q_decel_2f;
             if (dynamic_term < 0.0) dynamic_term = 0.0;

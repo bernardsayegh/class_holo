@@ -374,6 +374,28 @@ int background_z_of_tau(
    so the same Q can be evaluated in background_functions (creation pressure) and in the
    accumulator (geometric gate).  The particle-horizon variant and the super_schw_kappa boost
    are not reproduced: the audit switches are meant to be used with both off. */
+/* v2.2.1-var: the binned transfer rate A(z) of interaction_ieff_type = 7.  The redshift is read off the baryon density,
+   rho_b = Omega0_b H0^2 (1+z)^3 exactly (nothing is transferred into baryons).  Bin i runs from interaction_bin_z[i-1]
+   down to interaction_bin_z[i]; each edge is smoothed over +- interaction_bin_dz by a quintic step of compact support,
+   so that A = 0 exactly above z0 + dz. */
+static double holo_step_below(double z, double edge, double w) {
+  double t;
+  if (z <= edge - w) return 1.;
+  if (z >= edge + w) return 0.;
+  t = (edge + w - z)/(2.*w);
+  return t*t*t*(t*(6.*t - 15.) + 10.);
+}
+
+double holo_bin_amp(struct background *pba, double rho_b) {
+  double z, A = 0., w = pba->interaction_bin_dz;
+  int i;
+  if (pba->Omega0_b <= 0. || rho_b <= 0.) return 0.;
+  z = cbrt(rho_b/(pba->Omega0_b*pba->H0*pba->H0)) - 1.;
+  for (i = 0; i < 3; i++)
+    A += pba->interaction_bin_a[i] * (holo_step_below(z, pba->interaction_bin_z[i], w) - holo_step_below(z, pba->interaction_bin_z[i+1], w));
+  return A;
+}
+
 double holo_kernel_Q_over_H(struct background *pba, double rho_de, double rho_b, double rho_cdm) {
   double rho_m_2f = rho_cdm + rho_b;
   double rho_2f = rho_de + rho_m_2f;
@@ -388,6 +410,9 @@ double holo_kernel_Q_over_H(struct background *pba, double rho_de, double rho_b,
   else if (pba->interaction_ieff_type == 4) { double dt = 1.0 - q_decel_2f; if (dt < 0.) dt = 0.; I_eff = 0.5*dt; }
   /* v2.2: capacity excess, the fraction of the sweep S = 4.5 Omega_de Omega_m above c^3/2G, so that Q/H = beta (S-1)_+ rho_2f */
   else if (pba->interaction_ieff_type == 5) { double S_sweep = 4.5*Omega_de_2f*Omega_m_2f; I_eff = (S_sweep > 1.0) ? (1.0 - 1.0/S_sweep) : 0.0; }
+  /* v2.2.1-var: 6 = the stronger bound, Q/H = beta [S - (1-q^2)]_+ rho_2f; 7 = rate in redshift bins, Q/H = beta A(z) rho_2f */
+  else if (pba->interaction_ieff_type == 6) { double S_sweep = 4.5*Omega_de_2f*Omega_m_2f; double ceil_q = 1.0 - q_decel_2f*q_decel_2f; I_eff = (S_sweep > ceil_q && S_sweep > 0.) ? (1.0 - ceil_q/S_sweep) : 0.0; }
+  else if (pba->interaction_ieff_type == 7) { double S_sweep = 4.5*Omega_de_2f*Omega_m_2f; I_eff = (S_sweep > 1e-12) ? holo_bin_amp(pba, rho_b)/S_sweep : 0.0; }
   else { double dt = 1.0 - q_decel_2f; if (dt < 0.) dt = 0.; I_eff = 0.25*dt*dt; }
   return 4.5 * pba->interaction_beta * I_eff * Omega_de_2f * Omega_m_2f * rho_2f;
 }
@@ -2982,6 +3007,12 @@ int background_derivs(
         /* v2.2: capacity excess, (1 - 1/S)_+ with S = 4.5 Omega_de Omega_m: Q/H = beta (S-1)_+ rho_2f */
         double S_sweep = 4.5 * Omega_de_2f * Omega_m_2f;
         I_eff = (S_sweep > 1.0) ? (1.0 - 1.0/S_sweep) : 0.0;
+      } else if (pba->interaction_ieff_type == 6) {
+        /* v2.2.1-var: the stronger bound E_V-dot <= T_KH S_BH-dot: Q/H = beta [S - (1-q^2)]_+ rho_2f */
+        double S_sweep = 4.5*Omega_de_2f*Omega_m_2f; double ceil_q = 1.0 - q_decel_2f*q_decel_2f; I_eff = (S_sweep > ceil_q && S_sweep > 0.) ? (1.0 - ceil_q/S_sweep) : 0.0;
+      } else if (pba->interaction_ieff_type == 7) {
+        /* v2.2.1-var: rate in redshift bins: Q/H = beta A(z) rho_2f */
+        double S_sweep = 4.5*Omega_de_2f*Omega_m_2f; I_eff = (S_sweep > 1e-12) ? holo_bin_amp(pba, pvecback[pba->index_bg_rho_b])/S_sweep : 0.0;
       } else {
         double dynamic_term = 1.0 - q_decel_2f;
         if (dynamic_term < 0.0) dynamic_term = 0.0;

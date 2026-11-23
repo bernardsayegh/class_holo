@@ -2717,6 +2717,21 @@ int input_read_parameters_species(struct file_content * pfc,
   class_read_double("Omega_k",pba->Omega0_k);
   class_read_double("interaction_beta",pba->interaction_beta);
   { double tmp_ieff=0; class_read_double("interaction_ieff_type",tmp_ieff); pba->interaction_ieff_type=(int)(tmp_ieff+0.5); }
+  /* v2.2.1-var: the rate in redshift bins of interaction_ieff_type = 7 */
+  class_read_double("interaction_bin_a1",pba->interaction_bin_a[0]);
+  class_read_double("interaction_bin_a2",pba->interaction_bin_a[1]);
+  class_read_double("interaction_bin_a3",pba->interaction_bin_a[2]);
+  class_read_double("interaction_bin_z0",pba->interaction_bin_z[0]);
+  class_read_double("interaction_bin_z1",pba->interaction_bin_z[1]);
+  class_read_double("interaction_bin_z2",pba->interaction_bin_z[2]);
+  class_read_double("interaction_bin_z3",pba->interaction_bin_z[3]);
+  class_read_double("interaction_bin_dz",pba->interaction_bin_dz);
+  class_test(pba->interaction_bin_dz <= 0., errmsg, "interaction_bin_dz must be positive; got %g", pba->interaction_bin_dz);
+  class_test((pba->interaction_bin_z[0] - pba->interaction_bin_z[1] < 2.*pba->interaction_bin_dz) ||
+             (pba->interaction_bin_z[1] - pba->interaction_bin_z[2] < 2.*pba->interaction_bin_dz) ||
+             (pba->interaction_bin_z[2] - pba->interaction_bin_z[3] < 2.*pba->interaction_bin_dz), errmsg,
+             "interaction_bin_z0 > z1 > z2 > z3 must be at least 2 interaction_bin_dz apart; got %g %g %g %g",
+             pba->interaction_bin_z[0], pba->interaction_bin_z[1], pba->interaction_bin_z[2], pba->interaction_bin_z[3]);
   
   /* Super-Schwarzschild H0 correction */
   class_read_flag("super_schwarzschild_correction", pba->has_super_schw_correction);
@@ -5956,6 +5971,9 @@ int input_default_params(struct background *pba,
   pba->Omega0_scf = 0.;
   pba->interaction_beta = 0.;  /**< default: no holographic interaction */
   pba->interaction_ieff_type = 0;
+  pba->interaction_bin_a[0] = 0.; pba->interaction_bin_a[1] = 0.; pba->interaction_bin_a[2] = 0.;   /* v2.2.1-var */
+  pba->interaction_bin_z[0] = 2.0; pba->interaction_bin_z[1] = 0.7; pba->interaction_bin_z[2] = 0.3; pba->interaction_bin_z[3] = -1.0;
+  pba->interaction_bin_dz = 0.02;
   pba->has_super_schw_correction = _FALSE_; /**< default: no super-Schwarzschild correction */
   pba->super_schw_amp = 1.0;                 /**< default: unit amplitude */
   pba->super_schw_deltaS = 0.03;             /**< default: smooth activation width */
