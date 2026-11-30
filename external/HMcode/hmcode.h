@@ -59,6 +59,13 @@ struct hmcode_growth {
   double holo_fc;       /* rho_cdm/(rho_cdm + rho_b + rho_ncdm) at the last call */
   double holo_fcb;      /* rho_cdm/(rho_cdm + rho_b) at the last call */
 
+  /* class_holo HSDE: the fluid's density history and w(a), sampled from the background table (w depends on q) */
+  int hsde;             /* 1 if the fluid is HSDE, else 0 (CPL formula with w0_fld, wa_fld) */
+  int hsde_n;
+  double * hsde_lna;    /* uniform grid in ln a */
+  double * hsde_lnX;    /* ln(rho_fld/rho_fld today) */
+  double * hsde_w;      /* w_fld */
+
   int index_norad_H2;
   int index_norad_AH;
   int index_norad_Om;

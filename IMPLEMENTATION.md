@@ -248,6 +248,35 @@ Reads all new parameters from .ini/.yaml files with defaults.
 | `Omega_m` | Total matter density fraction |
 | `S8` | σ₈ × √(Ω_m/0.3) — the weak lensing observable |
 
+### 3.4 Hubble-Sphere Dark Energy (`fluid_equation_of_state = HSDE`)
+
+A dark-energy fluid whose density follows the comoving Hubble volume V_c = (4π/3)(c/aH)³ to a power λ:
+ρ_DE = ρ_DE,0 (aH/H₀)^(−3λ), which is the same as w = −1 − λq. It is a law, not an interaction: every other species is
+conserved and nothing is created. For λ > 0 the density rises while the expansion decelerates, peaks at q = 0 (where w
+crosses −1) and falls during acceleration; λ = 0 is a cosmological constant.
+
+| Parameter | Default | Description |
+|-----------|---------|-------------|
+| `fluid_equation_of_state` | CLP | `HSDE` selects this law for the fluid (set `Omega_Lambda = 0` so that the fluid fills the budget). |
+| `hsde_lambda` | 0 | The exponent λ. |
+| `use_ppf` | yes | Must be yes: w crosses −1 at q = 0. |
+| `cs2_fld` | 1 | Rest-frame sound speed, as for CLP. |
+
+How it is computed:
+- ρ_DE is algebraic. At each time it is solved together with the Friedmann equation, H² = R + ρ_DE(H), by a
+  safeguarded Newton step in ln H (R = the other species − K/a²). The root is unique while B = 1 + (3/2)λΩ_DE > 0, which
+  always holds for λ ≥ 0. At a = 1 the root is H₀, so the input Ω_fld and H₀ are returned exactly (to 1e-12).
+- q = A/B, with A = −1 + [(3/2)(ρ+p)_other − K/a²]/H², because the fluid's own pressure enters q. dw/da is analytic
+  (dH²/dln a = −2H²(1+q), d(ρ+p)_other/dln a = −3(ρ+p)_other + dp_other/dln a), and is stored as the background
+  column `dw_over_da_fld`. The perturbations (PPF) and Halofit read w and dw/da from the background vector through
+  `background_w_fld_pvecback()`. HMcode's growth uses the sampled ρ_DE(a) and w(a) instead of its CPL formula.
+- The fluid enters the sums of ρ, p and dp/dln a at the same place as a CLP fluid, so λ = 0 gives the same numbers as
+  `w0_fld = -1, wa_fld = 0` with PPF to the last bit.
+- Not implemented together with the holographic interaction (`interaction_beta` must be 0), the super-Schwarzschild
+  reservoir, scf, dcdm or idr; the code stops if any is on.
+
+Example: `Omega_Lambda = 0`, `fluid_equation_of_state = HSDE`, `hsde_lambda = 0.33`, `use_ppf = yes`.
+
 ---
 
 ## 4. Model Configurations

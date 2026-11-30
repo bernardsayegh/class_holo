@@ -3337,7 +3337,10 @@ int input_read_parameters_species(struct file_content * pfc,
                errmsg);
     /* Complete set of parameters */
     if (flag1 == _TRUE_) {
-      if ((strstr(string1,"CLP") != NULL) || (strstr(string1,"clp") != NULL)) {
+      if ((strstr(string1,"HSDE") != NULL) || (strstr(string1,"hsde") != NULL)) {
+        pba->fluid_equation_of_state = HSDE;
+      }
+      else if ((strstr(string1,"CLP") != NULL) || (strstr(string1,"clp") != NULL)) {
         pba->fluid_equation_of_state = CLP;
       }
       else if ((strstr(string1,"EDE") != NULL) || (strstr(string1,"ede") != NULL)) {
@@ -3361,6 +3364,15 @@ int input_read_parameters_species(struct file_content * pfc,
       class_read_double("w0_fld",pba->w0_fld);
       class_read_double("Omega_EDE",pba->Omega_EDE);
       class_read_double("cs2_fld",pba->cs2_fld);
+    }
+    if (pba->fluid_equation_of_state == HSDE) {
+      /** 8.a.2.4) Hubble-sphere dark energy: rho_fld ~ [(a H)^-3]^hsde_lambda, w = -1 - hsde_lambda q */
+      /* Read */
+      class_read_double("hsde_lambda",pba->hsde_lambda);
+      class_read_double("cs2_fld",pba->cs2_fld);
+      class_test(pba->use_ppf == _FALSE_,
+                 errmsg,
+                 "fluid_equation_of_state = HSDE crosses w = -1 at q = 0: it needs use_ppf = yes");
     }
   }
 
@@ -5986,6 +5998,11 @@ int input_default_params(struct background *pba,
   pba->wa_fld = 0.;
   /** 9.a.2.2) 'EDE' case */
   pba->Omega_EDE = 0.;
+  /** 9.a.2.3) 'HSDE' case */
+  pba->hsde_lambda = 0.;
+  pba->hsde_ready = _FALSE_;
+  pba->hsde_w_today = -1.;
+  pba->hsde_dw_over_da_today = 0.;
   /** 9.b) Omega scalar field */
   /** 9.b.1) Potential parameters and initial conditions */
   pba->scf_parameters = NULL;

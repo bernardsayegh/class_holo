@@ -23,6 +23,25 @@ static void hmcode_holo_interp(struct hmcode_growth *phg, double a, double *Xc, 
   *V  = exp((1.-t)*log(phg->holo_V[i]) + t*log(phg->holo_V[i+1]));
 }
 
+/* class_holo HSDE: ln(rho_fld/rho_fld0) and w_fld at a, linear interpolation on the uniform ln a grid of the background
+   table; before the first node, rho_fld ~ a^(-3(1+w)) with w at the first node */
+static void hmcode_hsde_interp(struct hmcode_growth *phg, double a, double *X_de, double *w_de) {
+  double x0 = phg->hsde_lna[0];
+  double dx = (phg->hsde_lna[phg->hsde_n-1]-x0)/(double)(phg->hsde_n-1);
+  double u = (log(a)-x0)/dx;
+  int i = (int)floor(u);
+  double t;
+  if (u < 0.) {
+    *w_de = phg->hsde_w[0];
+    *X_de = exp(phg->hsde_lnX[0] - 3.*(1.+phg->hsde_w[0])*(log(a)-x0));
+    return;
+  }
+  if (i > phg->hsde_n-2) i = phg->hsde_n-2;
+  t = u - (double)i;
+  *X_de = exp(phg->hsde_lnX[i] + t*(phg->hsde_lnX[i+1]-phg->hsde_lnX[i]));   /* this form keeps a constant exact */
+  *w_de = phg->hsde_w[i] + t*(phg->hsde_w[i+1]-phg->hsde_w[i]);
+}
+
 /**
  * Computes the nonlinear correction on the linear power spectrum with
  * HMcode 2015 (Mead et al. 1505.07833), 2016 (Mead et al. 1602.02154)
@@ -2359,6 +2378,10 @@ int hmcode_noradiation_growth_init(
   phg->holo_Xc = NULL;
   phg->holo_V = NULL;
   phg->index_fg_gc = -1;
+  phg->hsde = ((pba->has_fld == _TRUE_) && (pba->fluid_equation_of_state == HSDE)) ? 1 : 0;
+  phg->hsde_lna = NULL;
+  phg->hsde_lnX = NULL;
+  phg->hsde_w = NULL;
 
   index_fg = 0;
   class_define_index(phg->index_fg_g,_TRUE_,index_fg,1);
@@ -2428,6 +2451,27 @@ int hmcode_noradiation_growth_init(
   class_test(pba->Omega0_scf>0,
              pfo->error_message,
              "Cannot use scalar field scf with HMcode (not yet coded)");
+
+  if (phg->hsde == 1) {
+    /* class_holo HSDE: the fluid's density history and w(a), read off the rows of the background table (a uniform
+       grid in ln a) from just below a_ini/2 to today, without interpolation */
+    double rho_fld0 = pba->Omega0_fld*pba->H0*pba->H0;
+    int row0 = 0, i_b, row;
+    while ((row0 < pba->bt_size-2) && (pba->loga_table[row0+1] < log(0.5*a_ini))) row0++;
+    phg->hsde_n = pba->bt_size - row0;
+    class_alloc(phg->hsde_lna,phg->hsde_n*sizeof(double),pfo->error_message);
+    class_alloc(phg->hsde_lnX,phg->hsde_n*sizeof(double),pfo->error_message);
+    class_alloc(phg->hsde_w,phg->hsde_n*sizeof(double),pfo->error_message);
+    for (i_b=0; i_b<phg->hsde_n; i_b++) {
+      row = row0 + i_b;
+      class_test(pba->background_table[row*pba->bg_size+pba->index_bg_rho_fld] <= 0.,
+                 pfo->error_message,
+                 "HMcode with HSDE needs a positive fluid density (ln a = %e)",pba->loga_table[row]);
+      phg->hsde_lna[i_b] = pba->loga_table[row];
+      phg->hsde_lnX[i_b] = log(pba->background_table[row*pba->bg_size+pba->index_bg_rho_fld]/rho_fld0);
+      phg->hsde_w[i_b] = pba->background_table[row*pba->bg_size+pba->index_bg_w_fld];
+    }
+  }
 
   if (phg->holo != 0) {
     /* class_holo v2.1.2: the interacting model's CDM and vacuum histories, sampled from the background table.
@@ -2506,6 +2550,9 @@ int hmcode_noradiation_growth_free(
   if (phg->holo_lna != NULL) free(phg->holo_lna);
   if (phg->holo_Xc != NULL) free(phg->holo_Xc);
   if (phg->holo_V != NULL) free(phg->holo_V);
+  if (phg->hsde_lna != NULL) free(phg->hsde_lna);
+  if (phg->hsde_lnX != NULL) free(phg->hsde_lnX);
+  if (phg->hsde_w != NULL) free(phg->hsde_w);
   free(phg);
 
   return _SUCCESS_;
@@ -2797,6 +2844,7 @@ int hmcode_norad(
   double w_de = phg->w0+(1.-a)*phg->wa;
   double X_de = pow(a, -3.*(1.+phg->w0+phg->wa))*exp(-3.*phg->wa*(1.-a));
   double Om_norad;
+  if (phg->hsde == 1) hmcode_hsde_interp(phg,a,&X_de,&w_de);   /* class_holo HSDE: sampled density history and w */
   double AH_norad, H2_norad;
   double a3;
 

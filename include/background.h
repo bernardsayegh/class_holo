@@ -12,7 +12,8 @@
 
 /** list of possible parametrisations of the DE equation of state */
 
-enum equation_of_state {CLP,EDE};
+enum equation_of_state {CLP,EDE,HSDE}; /**< HSDE: Hubble-sphere dark energy, rho_fld proportional to the comoving Hubble volume
+                                          to the power hsde_lambda, rho_fld ~ (a H)^(-3 hsde_lambda), i.e. w = -1 - hsde_lambda q */
 
 
 /** list of possible parametrizations of the varying fundamental constants */
@@ -143,6 +144,10 @@ struct background
   double cs2_fld;  /**< \f$ c^2_{s~DE} \f$: sound speed of the fluid in the frame comoving with the fluid (so, this is
                       not [delta p/delta rho] in the synchronous or newtonian gauge!) */
   double Omega_EDE;        /**< \f$ wa_{DE} \f$: Early Dark Energy density parameter */
+  double hsde_lambda;      /**< HSDE: exponent of the comoving Hubble volume, rho_fld ~ [(a H)^-3]^hsde_lambda (0 = cosmological constant) */
+  short hsde_ready;        /**< HSDE: _TRUE_ once the background table is filled (w and dw/da today can then be read from it) */
+  double hsde_w_today;     /**< HSDE: w_fld today, from the background table */
+  double hsde_dw_over_da_today; /**< HSDE: dw_fld/da today, from the background table */
   double * scf_parameters; /**< list of parameters describing the scalar field potential */
   short attractor_ic_scf;  /**< whether the scalar field has attractor initial conditions */
   int scf_tuning_index;    /**< index in scf_parameters used for tuning */
@@ -200,6 +205,7 @@ struct background
   int index_bg_rho_scr;       /**< super-Schwarzschild backreaction reservoir density */
   int index_bg_rho_fld;       /**< fluid density */
   int index_bg_w_fld;         /**< fluid equation of state */
+  int index_bg_dw_over_da_fld; /**< HSDE only: dw_fld/da, which depends on the whole background state */
   int index_bg_rho_idr;       /**< density of interacting dark radiation */
   int index_bg_rho_ur;        /**< relativistic neutrinos/relics density */
   int index_bg_rho_dcdm;      /**< dcdm density */
@@ -465,6 +471,14 @@ extern "C" {
                        double * w_fld,
                        double * dw_over_da_fld,
                        double * integral_fld);
+
+  int background_w_fld_pvecback(
+                                struct background * pba,
+                                double a,
+                                double * pvecback,
+                                double * w_fld,
+                                double * dw_over_da_fld,
+                                double * integral_fld);
 
   int background_varconst_of_z(
                                struct background* pba,
