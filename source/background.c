@@ -392,6 +392,107 @@ double holo_kernel_Q_over_H(struct background *pba, double rho_de, double rho_b,
   return 4.5 * pba->interaction_beta * I_eff * Omega_de_2f * Omega_m_2f * rho_2f;
 }
 
+/**
+ * HSDE, the Hubble-sphere dark energy: rho_fld = rho_fld0 (a H/H0)^(-3 lambda), rho_fld0 = Omega0_fld H0^2, and
+ * w = -1 - lambda q, from the sums over all the other species.
+ *
+ * The law is solved exactly together with the Friedmann equation H^2 = R + rho_fld, R = rho_other - K/a^2: with
+ * u = ln H, F(u) = e^{2u} - R - rho_fld(u) has F' = 2 H^2 B, B = 1 + (3/2) lambda rho_fld/H^2, so the root is unique
+ * where B > 0 (always for lambda >= 0).  At a = 1, R = H0^2 (1 - Omega0_fld) and the root is H = H0.
+ * The law is d ln rho_fld/d ln a = 3 lambda q, i.e. w = -1 - lambda q, with q = -1 + [(3/2)(rho+p)_tot - K/a^2]/H^2.
+ * The fluid's pressure enters q, so q solves a linear equation:
+ *   q = A/B,  A = -1 + [(3/2) S - K/a^2]/H^2,  S = rho_other + p_other.
+ * Its derivative uses dH^2/dln a = -2 H^2 (1+q), dS/dln a = -3 S + dp_other/dln a (the other species uncoupled) and
+ * drho_fld/dln a = 3 lambda q rho_fld.  Units: rho in [3c^2/8 pi G], so H^2 = rho_tot - K/a^2.
+ *
+ * @param pba            Input: pointer to background structure
+ * @param a              Input: scale factor (a/a_0)
+ * @param rho_other      Input: density of all the other species
+ * @param p_other        Input: their pressure
+ * @param dp_other       Input: their dp/dln a
+ * @param rho_fld        Output: the fluid's density
+ * @param w_fld          Output: its equation of state
+ * @param dw_over_da_fld Output: dw/da
+ * @return the error status
+ */
+
+static int background_hsde(
+                           struct background *pba,
+                           double a,
+                           double rho_other,
+                           double p_other,
+                           double dp_other,
+                           double * rho_fld,
+                           double * w_fld,
+                           double * dw_over_da_fld
+                           ) {
+
+  double lam = pba->hsde_lambda;
+  double KoA2 = pba->K/a/a;
+  double rho_f0 = pba->Omega0_fld*pba->H0*pba->H0;
+  double R = rho_other - KoA2;
+  double rho_f, H2, S_o, A_q, B_q, q_hsde, dA_q, dB_q, dq_dloga;
+
+  if (lam == 0.) {
+    rho_f = rho_f0;
+  }
+  else {
+    double lnaH0 = log(a) - log(pba->H0);
+    double u_lo, u_hi, u, F, dF, du = 1.;
+    int it;
+    class_test(R <= 0.,
+               pba->error_message,
+               "HSDE: the other species give H^2 = %e <= 0 at a = %e (not implemented)",R,a);
+    /* bracket: F(u_lo) < 0 at H^2 = R; step up until F > 0 */
+    u_lo = 0.5*log(R);
+    u_hi = u_lo;
+    for (it = 0; it < 400; it++) {
+      u_hi += 0.05;
+      if (exp(2.*u_hi) - R - rho_f0*exp(-3.*lam*(lnaH0 + u_hi)) > 0.) break;
+    }
+    class_test(it == 400,
+               pba->error_message,
+               "HSDE: no solution of H^2 = R + rho_fld at a = %e (lambda = %g)",a,lam);
+    /* safeguarded Newton in u = ln H */
+    u = u_hi;
+    for (it = 0; it < 200; it++) {
+      rho_f = rho_f0*exp(-3.*lam*(lnaH0 + u));
+      F = exp(2.*u) - R - rho_f;
+      dF = 2.*exp(2.*u) + 3.*lam*rho_f;
+      if (F > 0.) u_hi = u; else u_lo = u;
+      du = (dF > 0.) ? -F/dF : 0.;
+      if ((dF <= 0.) || (u + du <= u_lo) || (u + du >= u_hi)) du = 0.5*(u_lo + u_hi) - u;
+      u += du;
+      if (fabs(du) < 1.e-13*(1. + fabs(u))) break;
+    }
+    class_test(fabs(du) >= 1.e-13*(1. + fabs(u)),
+               pba->error_message,
+               "HSDE: H^2 = R + rho_fld did not converge at a = %e (lambda = %g)",a,lam);
+    rho_f = rho_f0*exp(-3.*lam*(lnaH0 + u));
+  }
+
+  H2 = R + rho_f;
+  S_o = rho_other + p_other;
+  class_test(H2 <= 0.,
+             pba->error_message,
+             "HSDE: H^2 = %e instead of strictly positive",H2);
+  A_q = -1. + (1.5*S_o - KoA2)/H2;
+  B_q = 1. + 1.5*lam*rho_f/H2;
+  class_test(B_q <= 0.,
+             pba->error_message,
+             "HSDE: 1 + (3/2) lambda Omega_fld = %e is not positive (lambda = %g, a = %e)",B_q,lam,a);
+  q_hsde = A_q/B_q;
+  dA_q = (-4.5*S_o + 1.5*dp_other + 2.*KoA2 + 2.*(1.+q_hsde)*(1.5*S_o - KoA2))/H2;
+  dB_q = 1.5*lam*rho_f/H2*(3.*lam*q_hsde + 2.*(1.+q_hsde));
+  dq_dloga = (dA_q - q_hsde*dB_q)/B_q;
+
+  *rho_fld = rho_f;
+  *w_fld = -1. - lam*q_hsde;
+  *dw_over_da_fld = -lam*dq_dloga/a;
+
+  return _SUCCESS_;
+}
+
 int background_functions(
                          struct background * pba,
                          double a,
@@ -428,9 +529,6 @@ int background_functions(
      p_prime = a_prime_over_a * dp_dloga = a_prime_over_a * Sum [ (w_prime/a_prime_over_a -3(1+w)w)rho].
      Note: The scalar field contribution must be added in the end, as an exception!*/
   double dp_dloga;
-  /* HSDE: the sums up to the fluid, kept apart so that the fluid enters them at the same place as for the other
-     parametrisations (with hsde_lambda = 0 the result is then bitwise a cosmological constant) */
-  double rho_tot_before_fld = 0., p_tot_before_fld = 0., dp_dloga_before_fld = 0.;
 
   /** - initialize local variables */
   rho_tot = 0.;
@@ -586,23 +684,35 @@ int background_functions(
   if (pba->has_fld == _TRUE_) {
 
     if (pba->fluid_equation_of_state == HSDE) {
-      /* HSDE: rho_fld = rho_fld0 (a H/H0)^(-3 hsde_lambda) depends on H, hence on every species, and
-         w = -1 - hsde_lambda q on the deceleration.  Both are found after the last species, below: the sums
-         restart from zero here, so that the species after the fluid are summed apart. */
-      rho_tot_before_fld = rho_tot;
-      p_tot_before_fld = p_tot;
-      dp_dloga_before_fld = dp_dloga;
-      rho_tot = 0.;
-      p_tot = 0.;
-      dp_dloga = 0.;
+      /* HSDE: rho_fld = rho_fld0 (a H/H0)^(-3 hsde_lambda) depends on H, and w = -1 - hsde_lambda q on the
+         deceleration, so both need every species.  The only species summed after the fluid is ur (idr and the
+         super-Schwarzschild reservoir are not allowed with HSDE, see background_checks()): it is added here, by
+         the formula of its own block below, to the totals used for H and q only.  The fluid then enters the sums
+         through the same three lines as every other parametrisation, so that hsde_lambda = 0 is the w = -1 fluid
+         to the last bit with any compiler (fused multiply-adds included). */
+      double rho_ur_ahead = 0.;
+      if (pba->has_ur == _TRUE_)
+        rho_ur_ahead = pba->Omega0_ur * pow(pba->H0,2) / pow(a,4);
+      class_call(background_hsde(pba,
+                                 a,
+                                 rho_tot + rho_ur_ahead,
+                                 p_tot + (1./3.) * rho_ur_ahead,
+                                 dp_dloga - (4./3.) * rho_ur_ahead,
+                                 &(pvecback[pba->index_bg_rho_fld]),
+                                 &w_fld,
+                                 &dw_over_da),
+                 pba->error_message,
+                 pba->error_message);
+      pvecback[pba->index_bg_dw_over_da_fld] = dw_over_da;
     }
     else {
 
-    /* get rho_fld from vector of integrated variables */
-    pvecback[pba->index_bg_rho_fld] = pvecback_B[pba->index_bi_rho_fld];
+      /* get rho_fld from vector of integrated variables */
+      pvecback[pba->index_bg_rho_fld] = pvecback_B[pba->index_bi_rho_fld];
 
-    /* get w_fld from dedicated function */
-    class_call(background_w_fld(pba,a,&w_fld,&dw_over_da,&integral_fld), pba->error_message, pba->error_message);
+      /* get w_fld from dedicated function */
+      class_call(background_w_fld(pba,a,&w_fld,&dw_over_da,&integral_fld), pba->error_message, pba->error_message);
+    }
     pvecback[pba->index_bg_w_fld] = w_fld;
 
     // Obsolete: at the beginning, we had here the analytic integral solution corresponding to the case w=w0+w1(1-a/a0):
@@ -612,7 +722,6 @@ int background_functions(
     rho_tot += pvecback[pba->index_bg_rho_fld];
     p_tot += w_fld * pvecback[pba->index_bg_rho_fld];
     dp_dloga += (a*dw_over_da-3*(1+w_fld)*w_fld)*pvecback[pba->index_bg_rho_fld];
-    }
   }
 
   /* relativistic neutrinos (and all relativistic relics) */
@@ -697,85 +806,6 @@ int background_functions(
         dp_dloga += -drho_scr_dloga;
       }
     }
-  }
-
-  /* HSDE closure.  The law rho_fld = rho_fld0 (a H/H0)^(-3 lambda), rho_fld0 = Omega0_fld H0^2, is solved exactly
-     together with the Friedmann equation H^2 = R + rho_fld, R = (other species) - K/a^2: with u = ln H,
-     F(u) = e^{2u} - R - rho_fld(u) has F' = 2 H^2 B, B = 1 + (3/2) lambda rho_fld/H^2, so the root is unique where
-     B > 0 (always for lambda >= 0).  At a = 1, R = H0^2 (1 - Omega0_fld) and the root is H = H0.
-     The law is d ln rho_fld/d ln a = 3 lambda q, i.e. w = -1 - lambda q, with q = -1 + [(3/2)(rho+p)_tot - K/a^2]/H^2.
-     The fluid pressure enters q, so q solves a linear equation:
-       q = A/B,  A = -1 + [(3/2) S - K/a^2]/H^2,
-     where S = (rho+p) of all the other species.  Its derivative uses dH^2/dln a = -2 H^2 (1+q),
-     dS/dln a = -3 S + dp/dln a (other species, uncoupled) and drho_fld/dln a = 3 lambda q rho_fld.
-     Units: rho in [3c^2/8 pi G], so H^2 = rho_tot - K/a^2. */
-  if ((pba->has_fld == _TRUE_) && (pba->fluid_equation_of_state == HSDE)) {
-    double lam = pba->hsde_lambda;
-    double KoA2 = pba->K/a/a;
-    double rho_f0 = pba->Omega0_fld*pba->H0*pba->H0;
-    double rho_after_fld = rho_tot, p_after_fld = p_tot, dp_dloga_after_fld = dp_dloga;   /* species summed after the fluid */
-    double R = rho_tot_before_fld + rho_after_fld - KoA2;
-    double rho_f, H2, S_o, dp_other, A_q, B_q, q_hsde, dA_q, dB_q, dq_dloga;
-    if (lam == 0.) {
-      rho_f = rho_f0;
-    }
-    else {
-      double lnaH0 = log(a) - log(pba->H0);
-      double u_lo, u_hi, u, F, dF, du = 1.;
-      int it;
-      class_test(R <= 0.,
-                 pba->error_message,
-                 "HSDE: the other species give H^2 = %e <= 0 at a = %e (not implemented)",R,a);
-      /* bracket: F(u_lo) < 0 at H^2 = R; step up until F > 0 */
-      u_lo = 0.5*log(R);
-      u_hi = u_lo;
-      for (it = 0; it < 400; it++) {
-        u_hi += 0.05;
-        if (exp(2.*u_hi) - R - rho_f0*exp(-3.*lam*(lnaH0 + u_hi)) > 0.) break;
-      }
-      class_test(it == 400,
-                 pba->error_message,
-                 "HSDE: no solution of H^2 = R + rho_fld at a = %e (lambda = %g)",a,lam);
-      /* safeguarded Newton in u = ln H */
-      u = u_hi;
-      for (it = 0; it < 200; it++) {
-        rho_f = rho_f0*exp(-3.*lam*(lnaH0 + u));
-        F = exp(2.*u) - R - rho_f;
-        dF = 2.*exp(2.*u) + 3.*lam*rho_f;
-        if (F > 0.) u_hi = u; else u_lo = u;
-        du = (dF > 0.) ? -F/dF : 0.;
-        if ((dF <= 0.) || (u + du <= u_lo) || (u + du >= u_hi)) du = 0.5*(u_lo + u_hi) - u;
-        u += du;
-        if (fabs(du) < 1.e-13*(1. + fabs(u))) break;
-      }
-      class_test(fabs(du) >= 1.e-13*(1. + fabs(u)),
-                 pba->error_message,
-                 "HSDE: H^2 = R + rho_fld did not converge at a = %e (lambda = %g)",a,lam);
-      rho_f = rho_f0*exp(-3.*lam*(lnaH0 + u));
-    }
-    pvecback[pba->index_bg_rho_fld] = rho_f;
-    rho_tot = (rho_tot_before_fld + rho_f) + rho_after_fld;
-    H2 = rho_tot - KoA2;
-    S_o = rho_tot_before_fld + rho_after_fld + p_tot_before_fld + p_after_fld;
-    dp_other = dp_dloga_before_fld + dp_dloga_after_fld;
-    class_test(H2 <= 0.,
-               pba->error_message,
-               "HSDE: H^2 = %e instead of strictly positive",H2);
-    A_q = -1. + (1.5*S_o - KoA2)/H2;
-    B_q = 1. + 1.5*lam*rho_f/H2;
-    class_test(B_q <= 0.,
-               pba->error_message,
-               "HSDE: 1 + (3/2) lambda Omega_fld = %e is not positive (lambda = %g, a = %e)",B_q,lam,a);
-    q_hsde = A_q/B_q;
-    dA_q = (-4.5*S_o + 1.5*dp_other + 2.*KoA2 + 2.*(1.+q_hsde)*(1.5*S_o - KoA2))/H2;
-    dB_q = 1.5*lam*rho_f/H2*(3.*lam*q_hsde + 2.*(1.+q_hsde));
-    dq_dloga = (dA_q - q_hsde*dB_q)/B_q;
-    w_fld = -1. - lam*q_hsde;
-    dw_over_da = -lam*dq_dloga/a;
-    pvecback[pba->index_bg_w_fld] = w_fld;
-    pvecback[pba->index_bg_dw_over_da_fld] = dw_over_da;
-    p_tot = (p_tot_before_fld + w_fld*rho_f) + p_after_fld;
-    dp_dloga = (dp_dloga_before_fld + (a*dw_over_da-3*(1+w_fld)*w_fld)*rho_f) + dp_dloga_after_fld;
   }
 
   pvecback[pba->index_bg_H] = sqrt(rho_tot-pba->K/a/a);
